@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+
+{% block title %}Hasil Prediksi — Sistem Prediksi Keterlambatan Kontrol Ulang Pasien{% endblock %}
+
+{% block extra_styles %}
+<style>
+  .content-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    max-width: 920px;
+  }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 26px; }
+  .panel.full { grid-column: 1 / -1; }
+  .panel h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14.5px; font-weight: 700; margin: 0 0 16px; }
+
+  .info-list { display: flex; flex-direction: column; gap: 12px; }
+  .info-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 13.5px; }
+  .info-row .k { color: var(--ink-muted); }
+  .info-row .v { font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+
+  .result-card {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--amber-bg);
+    border: 1px solid #F0CDB8;
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin-bottom: 20px;
+  }
+  .result-card.low { background: #E8F3F0; border-color: #BFE0D6; }
+
+  .result-left .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin-bottom: 6px;
+  }
+  .result-card.low .result-left .tag { color: var(--teal-accent); }
+
+  .result-left .status {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--amber);
+  }
+  .result-card.low .result-left .status { color: var(--teal-800); }
+
+  .result-right { text-align: right; }
+  .result-right .prob-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .result-right .prob-label {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  .prob-bar {
+    width: 100%;
+    height: 8px;
+    background: #EBE1DA;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 16px;
+  }
+  .prob-bar-fill {
+    height: 100%;
+    background: var(--amber);
+    border-radius: 999px;
+    width: 0%;
+    transition: width 0.6s ease;
+  }
+  .result-card.low .prob-bar { background: #DCEAE6; }
+  .result-card.low .prob-bar-fill { background: var(--teal-accent); }
+
+  .recommendation {
+    display: flex;
+    gap: 12px;
+    background: #FAFBFB;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .recommendation svg { flex-shrink: 0; color: var(--amber); margin-top: 2px; }
+  .result-card.low ~ .recommendation svg { color: var(--teal-accent); }
+  
+  .recommendation p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+
+  .actions { display: flex; gap: 12px; margin-top: 22px; }
+  
+  button {
+    font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 600;
+    padding: 11px 22px; border-radius: 10px; cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+  }
+  button.primary { border: none; background: var(--teal-900); color: #fff; }
+  button.primary:hover { background: var(--teal-800); }
+  button.ghost { border: 1.5px solid var(--line); background: #fff; color: var(--ink-muted); }
+  button.ghost:hover { border-color: var(--ink-muted); color: var(--ink); }
+  button:active { transform: scale(0.99); }
+
+  @media (max-width: 760px) {
+    .content-grid { grid-template-columns: 1fr; }
+    .result-card { flex-direction: column; align-items: flex-start; gap: 14px; }
+    .result-right { text-align: left; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+  <div class="topbar">
+    <div>
+      <h1>Hasil Prediksi</h1>
+      <div class="date" id="tanggal_proses">MEMUAT... — MODEL RANDOM FOREST</div>
+    </div>
+    <div class="user-chip">
+      <div class="avatar">P</div>
+      <div>
+        <div class="name" id="ui_admin_display">Petugas</div>
+        <div class="role">Tenaga Medis</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="content-grid">
+
+    <div class="panel full">
+      <div class="result-card" id="resCard">
+        <div class="result-left">
+          <div class="tag">Status Prediksi</div>
+          <div class="status" id="hasil_prediksi">-</div>
+        </div>
+        <div class="result-right">
+          <div class="prob-value" id="probabilitas_nilai">-</div>
+          <div class="prob-label" id="probabilitas_persen">Probabilitas (0%)</div>
+        </div>
+      </div>
+      <div class="prob-bar" style="margin-top:-6px;">
+        <div class="prob-bar-fill" id="progressBar"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Informasi Pasien</h2>
+      <div class="info-list">
+        <div class="info-row"><span class="k">Nama Pasien</span><span class="v" id="detail_nama">-</span></div>
+        <div class="info-row"><span class="k">Umur</span><span class="v" id="detail_umur">-</span></div>
+        <div class="info-row"><span class="k">Jenis Kelamin</span><span class="v" id="detail_jk">-</span></div>
+        <div class="info-row"><span class="k">Diagnosa</span><span class="v" id="detail_diagnosa">-</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Detail Jadwal Kontrol</h2>
+      <div class="info-list">
+        <div class="info-row"><span class="k">Jadwal Kontrol Sebelumnya</span><span class="v" id="detail_kontrol_lalu">-</span></div>
+        <div class="info-row"><span class="k">Tanggal Kedatangan</span><span class="v" id="detail_tgl_datang">-</span></div>
+        <div class="info-row"><span class="k">Jadwal Kontrol Selanjutnya</span><span class="v" id="detail_tgl_kontrol">-</span></div>
+        <div class="info-row"><span class="k">Selisih vs Jadwal Sebelumnya</span><span class="v" id="detail_selisih">-</span></div>
+        <div class="info-row"><span class="k">Riwayat Kepatuhan</span><span class="v" id="detail_riwayat_terlambat">-</span></div>
+      </div>
+    </div>
+
+    <div class="panel full">
+      <h2>Rekomendasi</h2>
+      <div class="recommendation">
+        <svg id="recIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--amber);">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <path d="M12 9v4M12 17h.01"/>
+        </svg>
+        <p id="detail_rekomendasi">Memuat rekomendasi sistem...</p>
+      </div>
+
+      <div class="actions">
+        <button class="primary" onclick="window.location.href='/riwayat-prediksi'">Simpan &amp; Lihat Riwayat</button>
+        <button class="ghost" onclick="window.location.href='/prediksi'">Prediksi Pasien Lain</button>
+      </div>
+    </div>
+
+  </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/api.js"></script>
+
+<script>
+  checkSession();
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const savedName = localStorage.getItem("user_name");
+    const adminDisplay = document.getElementById("ui_admin_display");
+    if (savedName && adminDisplay) {
+        adminDisplay.textContent = savedName;
+    }
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const historyId = urlParams.get('id');
+
+    if (!historyId) {
+      alert("ID Riwayat Prediksi tidak ditemukan!");
+      window.location.href = "/prediksi";
+      return;
+    }
+
+    const token = localStorage.getItem("user_token") || localStorage.getItem("admin_session");
+
+    fetch(`/api/predict/history/${historyId}`, {
+        method: "GET",
+        headers: {
+            "Authorization": `Bearer ${token}`
+        }
+    })
+      .then(res => {
+        if (!res.ok) throw new Error("Gagal mengambil data dari server.");
+        return res.json();
+      })
+      .then(resData => {
+        if (resData.status === "success") {
+          const d = resData.data;
+
+          let rawStatus = d.hasil_prediksi ? d.hasil_prediksi.trim() : "Risiko Tinggi";
+          const statusText = rawStatus.toLowerCase() === "terlambat" ? "RISIKO TINGGI" : rawStatus.toUpperCase();
+          
+          document.getElementById("hasil_prediksi").textContent = statusText;
+          document.getElementById("tanggal_proses").textContent = `DIPROSES ${d.tanggal_proses} — MODEL RANDOM FOREST`;
+
+          const rawProb = parseFloat(d.probabilitas) || 0;
+          document.getElementById("probabilitas_nilai").textContent = rawProb.toFixed(2);
+          document.getElementById("probabilitas_persen").textContent = `Probabilitas (${rawProb.toFixed(2)}%)`;
+
+          const pBar = document.getElementById("progressBar");
+          pBar.style.width = `${rawProb.toFixed(2)}%`;
+
+          const resCard = document.getElementById("resCard");
+          const recIcon = document.getElementById("recIcon");
+          
+          if (statusText.includes("TEPAT WAKTU") || statusText.includes("RENDAH")) {
+            resCard.classList.add("low");
+            recIcon.style.color = "var(--teal-accent)";
+          } else {
+            resCard.classList.remove("low");
+            recIcon.style.color = "var(--amber)";
+          }
+
+          document.getElementById("detail_nama").textContent = d.nama_pasien || "-";
+          document.getElementById("detail_umur").textContent = d.umur ? `${d.umur} Tahun` : "-";
+          document.getElementById("detail_jk").textContent = d.jk === 'L' ? 'Laki-laki' : (d.jk === 'P' ? 'Perempuan' : (d.jk || "-"));
+          document.getElementById("detail_diagnosa").textContent = d.diagnosa || "-";
+
+          document.getElementById("detail_tgl_kontrol").textContent = d.tgl_kontrol || "-";
+          document.getElementById("detail_tgl_datang").textContent = d.tgl_datang || d.tgl_kedatangan || "-";
+          
+          // Penanganan string selisih hari agar bersih dari duplikasi kata "Hari"
+          let selisihVal = d.selisih_hari;
+          if (selisihVal !== undefined && selisihVal !== null && selisihVal !== "-") {
+              let cleanNum = String(selisihVal).replace(/hari/gi, "").trim();
+              document.getElementById("detail_selisih").textContent = `${cleanNum} Hari`;
+          } else {
+              document.getElementById("detail_selisih").textContent = "-";
+          }
+
+          document.getElementById("detail_riwayat_terlambat").textContent = d.riwayat_terlambat || "-";
+          document.getElementById("detail_rekomendasi").textContent = d.rekomendasi || "Tidak ada catatan rekomendasi khusus.";
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        alert("Terjadi kesalahan sistem: " + err.message);
+      });
+  });
+</script>
+{% endblock %}

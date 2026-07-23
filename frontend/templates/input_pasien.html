@@ -1,0 +1,386 @@
+{% extends "base.html" %}
+
+{% block title %}Input Data Pasien — Sistem Prediksi Keterlambatan Kontrol Ulang Pasien{% endblock %}
+
+{% block extra_styles %}
+<style>
+  /* Hanya menyisakan CSS spesifik modul form yang tidak ada di style.css utama */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 28px 30px 30px;
+    max-width: 920px;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .panel-head h2 {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0 0 4px;
+  }
+
+  .panel-head p { font-size: 13px; color: var(--ink-muted); margin: 0; }
+
+  .step-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--teal-accent);
+    background: #E8F3F0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px 22px;
+  }
+
+  .field { display: flex; flex-direction: column; }
+  .field.full { grid-column: 1 / -1; }
+
+  label { font-size: 13px; font-weight: 600; margin-bottom: 7px; color: var(--ink); }
+  label .hint { font-weight: 400; color: var(--ink-muted); font-size: 11.5px; margin-left: 4px; }
+
+  .input-shell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 11px 13px;
+    background: #FAFBFB;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .input-shell:focus-within { border-color: var(--teal-accent); background: #FFFFFF; }
+  .input-shell svg { flex-shrink: 0; color: var(--ink-muted); }
+
+  .input-shell input,
+  .input-shell select,
+  .input-shell textarea {
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    width: 100%;
+    color: var(--ink);
+  }
+
+  .input-shell select { appearance: none; -webkit-appearance: none; cursor: pointer; }
+  .input-shell.select-shell { position: relative; }
+  .input-shell.select-shell::after {
+    content: '';
+    position: absolute;
+    right: 13px;
+    width: 8px; height: 8px;
+    border-right: 1.5px solid var(--ink-muted);
+    border-bottom: 1.5px solid var(--ink-muted);
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+
+  button {
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 11px 22px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+  }
+
+  button.primary { border: none; background: var(--teal-900); color: #fff; }
+  button.primary:hover { background: var(--teal-800); }
+  button.ghost { border: 1.5px solid var(--line); background: #fff; color: var(--ink-muted); }
+  button.ghost:hover { border-color: var(--ink-muted); color: var(--ink); }
+  button:active { transform: scale(0.99); }
+
+  .toast {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    background: #E8F3F0;
+    border: 1px solid #BFE0D6;
+    color: var(--teal-800);
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 12px 16px;
+    border-radius: 10px;
+    margin-bottom: 20px;
+    max-width: 920px;
+  }
+  .toast.show { display: flex; }
+
+  @media (max-width: 760px) {
+    form { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+  <div class="topbar">
+    <div>
+      <h1>Input Data Pasien</h1>
+      <div class="date">UPTD RSUD DR. MUCHTAR HASBI</div>
+    </div>
+    <div class="user-chip">
+      <div class="avatar">P</div>
+      <div>
+        <div class="name" id="ui_admin_display">Petugas</div>
+        <div class="role">Tenaga Medis</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+    Data pasien berhasil disimpan.
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Formulir Data Pasien</h2>
+        <p>Lengkapi seluruh kolom di bawah ini sebelum data diproses untuk prediksi.</p>
+      </div>
+      <span class="step-tag">Langkah 1 dari 2</span>
+    </div>
+
+    <form id="patientForm">
+      <!-- Kolom NIK Pasien (Baru Ditambahkan) -->
+      <div class="field full">
+        <label for="nik">NIK Pasien <span class="hint">(16 digit nomor induk kependudukan)</span></label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>
+          </svg>
+          <input type="text" id="nik" name="nik" placeholder="Masukkan 16 digit NIK pasien" required>
+        </div>
+      </div>
+
+      <div class="field full">
+        <label for="nama_pasien">Nama Pasien</label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+          <input type="text" id="nama_pasien" name="nama_pasien" placeholder="Masukkan nama pasien" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="umur">Usia <span class="hint">(tahun)</span></label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>
+          </svg>
+          <input type="number" id="umur" name="umur" placeholder="Masukkan umur" min="0" max="120" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="jk">Jenis Kelamin</label>
+        <div class="input-shell select-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="5"/><path d="M12 13v8M9 18h6"/>
+          </svg>
+          <select id="jk" name="jk" required>
+            <option value="" disabled selected>Pilih jenis kelamin</option>
+            <option value="l">Laki-laki (l)</option>
+            <option value="p">Perempuan (p)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="diagnosa">Diagnosa</label>
+        <div class="input-shell select-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+          </svg>
+          <select id="diagnosa" name="diagnosa" required>
+            <option value="" disabled selected>Pilih diagnosa</option>
+            <option value="HT">Hipertensi (HT)</option>
+            <option value="dm">Diabetes Melitus (dm)</option>
+            <option value="DM+HT">Diabetes + Hipertensi (DM+HT)</option>
+            <option value="asma b">Asma Bronkial (asma b)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="alamat">Alamat / Wilayah</label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+          </svg>
+          <input type="text" id="alamat" name="alamat" placeholder="contoh: matangkuli" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="tgl_datang">Tanggal Kedatangan</label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+          </svg>
+          <input type="date" id="tgl_datang" name="tgl_datang" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="tgl_kontrol_ulang">Tanggal Kontrol Ulang</label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+          </svg>
+          <input type="date" id="tgl_kontrol_ulang" name="tgl_kontrol_ulang" required>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit" class="primary">Simpan Data</button>
+        <button type="reset" class="ghost">Reset</button>
+        <button type="button" class="ghost" onclick="window.location.href='/dashboard'">Batal</button>
+      </div>
+    </form>
+  </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/api.js"></script>
+
+<script>
+  // Proteksi Halaman Instan
+  checkSession();
+
+  function formatTanggalKeDataset(dateString) {
+    if (!dateString) return "";
+    const [year, month, day] = dateString.split('-');
+    return `${day}/${month}/${year}`;
+  }
+
+  document.addEventListener("DOMContentLoaded", function() {
+    // Tampilkan nama petugas yang sedang login di pojok kanan atas
+    const savedName = localStorage.getItem("user_name");
+    const adminDisplay = document.getElementById("ui_admin_display");
+    if (savedName && adminDisplay) {
+        adminDisplay.textContent = savedName;
+    }
+
+    const form = document.getElementById('patientForm');
+    const toast = document.getElementById('toast');
+
+    form.addEventListener('submit', async function(e) {
+      e.preventDefault();
+
+      const patientData = {
+        nik: document.getElementById('nik').value.trim(), // Tangkap input NIK
+        nama_pasien: document.getElementById('nama_pasien').value.trim(),
+        umur: parseInt(document.getElementById('umur').value),
+        jk: document.getElementById('jk').value,
+        diagnosa: document.getElementById('diagnosa').value,
+        tgl_datang: formatTanggalKeDataset(document.getElementById('tgl_datang').value),
+        tgl_kontrol_ulang: formatTanggalKeDataset(document.getElementById('tgl_kontrol_ulang').value),
+        alamat: document.getElementById('alamat').value.trim()
+      };
+
+      const submitBtn = form.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.innerText = 'Menyimpan...';
+
+      try {
+        // Panggil fungsi API yang telah dibungkus Bearer token di api.js
+        const result = await tambahPasien(patientData);
+
+        if (result.success) {
+          toast.classList.add('show');
+          setTimeout(() => toast.classList.remove('show'), 3500);
+          
+          alert("Data pasien berhasil diproses dan disimpan ke database!");
+          form.reset();
+        } else {
+          let errorDetail = result.error;
+          if (typeof result.error === 'object') {
+            errorDetail = JSON.stringify(result.error);
+          }
+          alert("Gagal menyimpan data: " + errorDetail);
+        }
+      } catch (err) {
+        alert("Terjadi kesalahan jaringan: " + err.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerText = 'Simpan Data';
+      }
+    });
+  });
+
+  // Fungsi untuk mengecek dan auto-fill data pasien berdasarkan NIK
+  async function cekDataPasienByNik(nik) {
+    if (!nik || nik.length < 5) return;
+
+    try {
+      const response = await fetch(`/api/patients/search?nik=${nik}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': 'Bearer ' + localStorage.getItem('access_token'),
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        if (result && result.data) {
+          const p = result.data;
+          
+          // Auto-fill field identitas
+          document.getElementById('nama_pasien').value = p.nama_pasien || '';
+          document.getElementById('umur').value = p.umur || '';
+          document.getElementById('jk').value = p.jk ? p.jk.toLowerCase() : '';
+          document.getElementById('alamat').value = p.alamat || '';
+
+          // Auto-fill diagnosa terakhir (jika ada di pilihan dropdown)
+          if (p.diagnosa) {
+            const diagnosaSelect = document.getElementById('diagnosa');
+            // Ubah ke uppercase/format yang sesuai dengan option value dropdown-mu
+            diagnosaSelect.value = p.diagnosa; 
+          }
+
+          const toast = document.getElementById('toast');
+          toast.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Data pasien lama ditemukan! Kolom identitas & diagnosa terakhir terisi otomatis.`;
+          toast.classList.add('show');
+          setTimeout(() => toast.classList.remove('show'), 4000);
+        }
+      }
+    } catch (err) {
+      console.error("Gagal mengambil data pasien:", err);
+    }
+  }
+
+  document.getElementById('nik').addEventListener('blur', function() {
+    cekDataPasienByNik(this.value.trim());
+  });
+</script>
+{% endblock %}

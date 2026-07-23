@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}Riwayat Prediksi — Sistem Prediksi Keterlambatan Kontrol Ulang Pasien{% endblock %}
+
+{% block extra_styles %}
+<style>
+  /* Hanya memuat properti CSS spesifik milik modul tabel riwayat */
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 26px; border-bottom: 1px solid var(--line);
+    gap: 16px; flex-wrap: wrap;
+  }
+  .panel-head h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 15px; font-weight: 700; margin: 0 0 3px; }
+  .panel-head p { font-size: 12.5px; color: var(--ink-muted); margin: 0; }
+
+  .search-shell {
+    display: flex; align-items: center; gap: 8px;
+    border: 1.5px solid var(--line); border-radius: 10px;
+    padding: 9px 13px; background: #FAFBFB; min-width: 230px;
+    transition: border-color 0.15s ease;
+  }
+  .search-shell:focus-within { border-color: var(--teal-accent); background: #fff; }
+  .search-shell svg { flex-shrink: 0; color: var(--ink-muted); }
+  .search-shell input {
+    border: none; outline: none; background: transparent;
+    font-family: 'Inter', sans-serif; font-size: 13.5px; width: 100%; color: var(--ink);
+  }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--ink-muted); font-weight: 600; padding: 14px 26px; border-bottom: 1px solid var(--line);
+    background: #FBFCFC;
+  }
+  td { padding: 14px 26px; border-bottom: 1px solid var(--line); font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
+  td.name-cell { font-family: 'Inter', sans-serif; font-weight: 500; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #FAFBFB; }
+
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; font-family: 'Inter', sans-serif; }
+  .badge.tinggi { background: #FBEDE6; color: var(--amber); }
+  .badge.sedang { background: #FDF3E3; color: #9A7716; }
+  .badge.rendah { background: #E8F3F0; color: var(--teal-accent); }
+
+  .link-btn {
+    font-family: 'Inter', sans-serif; font-size: 12.5px; font-weight: 600;
+    color: var(--teal-accent); background: none; border: none; cursor: pointer; padding: 0;
+  }
+  .link-btn:hover { text-decoration: underline; }
+
+  .pagination {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 20px 26px;
+  }
+  .page-btn {
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: #fff; color: var(--ink-muted);
+    font-family: 'JetBrains Mono', monospace; font-size: 12.5px;
+    cursor: pointer; transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .page-btn:hover { border-color: var(--teal-accent); color: var(--teal-800); }
+  .page-btn.active { background: var(--teal-900); border-color: var(--teal-900); color: #fff; }
+
+  @media (max-width: 900px) {
+    .panel { overflow-x: auto; }
+    table { min-width: 640px; }
+  }
+  @media (max-width: 760px) {
+    .panel-head { flex-direction: column; align-items: flex-start; }
+    .search-shell { width: 100%; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+  <div class="topbar">
+    <div>
+      <h1>Riwayat Prediksi</h1>
+      <div class="date">UPTD RSUD DR. MUCHTAR HASBI</div>
+    </div>
+    <div class="user-chip">
+      <div class="avatar">P</div>
+      <div>
+        <div class="name" id="ui_admin_display">Petugas</div>
+        <div class="role">Tenaga Medis</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Seluruh Riwayat Prediksi</h2>
+        <p>Arsip hasil klasifikasi risiko keterlambatan yang pernah dijalankan sistem.</p>
+      </div>
+      <div class="search-shell">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input type="text" id="searchInput" placeholder="Cari nama pasien...">
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>No</th>
+          <th>Nama Pasien</th>
+          <th>Tanggal Prediksi</th>
+          <th>Probabilitas</th>
+          <th>Tingkat Risiko</th>
+          <th>Rekomendasi</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <tr>
+          <td colspan="6" style="text-align: center; color: var(--ink-muted); padding: 30px;">
+            Memuat arsip riwayat prediksi dari server...
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="pagination" id="paginationWrap">
+      </div>
+  </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/api.js"></script>
+
+<script>
+  // 🌟 PERBAIKAN 2: Blokir akses langsung ke halaman ini jika belum login
+  checkSession();
+
+  document.addEventListener("DOMContentLoaded", function () {
+    // Tampilkan nama admin log-in ke elemen chip topbar
+    const savedName = localStorage.getItem("user_name");
+    const adminDisplay = document.getElementById("ui_admin_display");
+    if (savedName && adminDisplay) {
+        adminDisplay.textContent = savedName;
+    }
+
+    const tableBody = document.getElementById('tableBody');
+    const searchInput = document.getElementById('searchInput');
+    let allHistoryData = []; // Menyimpan salinan data mentah dari API backend
+
+    // 🌟 PERBAIKAN 3: Ambil token otentikasi dari localStorage
+    const token = localStorage.getItem("user_token") || localStorage.getItem("admin_session");
+
+    // Fetch data dari endpoint FastAPI dengan menyertakan token Bearer
+    fetch("/api/predict/history", {
+        method: "GET",
+        headers: {
+            "Authorization": `Bearer ${token}`
+        }
+    })
+      .then(res => {
+        if (!res.ok) throw new Error("Gagal mengambil data riwayat dari database.");
+        return res.json();
+      })
+      .then(data => {
+        allHistoryData = data;
+        renderTable(allHistoryData);
+      })
+      .catch(err => {
+        console.error(err);
+        tableBody.innerHTML = `
+          <tr>
+            <td colspan="6" style="text-align: center; color: var(--amber); font-weight: 500; padding: 30px;">
+              Gagal memuat data: ${err.message}
+            </td>
+          </tr>
+        `;
+      });
+
+    // Fungsi perenderan baris tabel data dinamis
+    function renderTable(dataList) {
+      if (dataList.length === 0) {
+        tableBody.innerHTML = `
+          <tr>
+            <td colspan="6" style="text-align: center; color: var(--ink-muted); padding: 30px;">
+              Tidak ada data riwayat prediksi ditemukan.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tableBody.innerHTML = "";
+      dataList.forEach((item, index) => {
+        const tr = document.createElement('tr');
+
+        // Logika pemetaan badge sesuai dengan isi teks 'hasil_prediksi' backend
+        let badgeClass = "rendah"; 
+        let displayRisiko = item.hasil_prediksi || "TEPAT WAKTU";
+        
+        if (displayRisiko.toLowerCase() === "terlambat" || displayRisiko.toLowerCase() === "risiko tinggi") {
+          badgeClass = "tinggi";
+          displayRisiko = "RISIKO TINGGI";
+        } else {
+          badgeClass = "rendah";
+          displayRisiko = "TEPAT WAKTU";
+        }
+
+        // Format Tanggal agar rapi & ramah dibaca (menghilangkan format T bawaan ISO)
+        let tanggalFormat = item.tanggal_prediksi;
+        if (tanggalFormat) {
+          const dateObj = new Date(tanggalFormat);
+          if (!isNaN(dateObj)) {
+            const day = String(dateObj.getDate()).padStart(2, '0');
+            const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const year = dateObj.getFullYear();
+            const hours = String(dateObj.getHours()).padStart(2, '0');
+            const minutes = String(dateObj.getMinutes()).padStart(2, '0');
+            tanggalFormat = `${day}/${month}/${year} ${hours}:${minutes}`;
+          }
+        }
+
+        // Konversi probabilitas ke bentuk desimal float berpresisi 2 angka di belakang koma
+        const probValue = typeof item.probabilitas === "number" ? item.probabilitas.toFixed(2) : item.probabilitas;
+
+        tr.innerHTML = `
+          <td>${index + 1}</td>
+          <td class="name-cell">${item.nama_pasien}</td>
+          <td>${tanggalFormat}</td>
+          <td>${probValue}</td>
+          <td><span class="badge ${badgeClass}">${displayRisiko}</span></td>
+          <td>
+            <button class="link-btn" onclick="window.location.href='/hasil-prediksi?id=${item.id}'">
+              Lihat
+            </button>
+          </td>
+        `;
+        tableBody.appendChild(tr);
+      });
+    }
+
+    // Logika pencarian Client-Side Real-Time Terintegrasi
+    searchInput.addEventListener('input', function () {
+      const query = this.value.trim().toLowerCase();
+      const filteredData = allHistoryData.filter(item => 
+        item.nama_pasien.toLowerCase().includes(query)
+      );
+      renderTable(filteredData);
+    });
+  });
+</script>
+{% endblock %}

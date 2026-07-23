@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+scikit-learn==1.6.1
+pandas
+numpy
+joblib
+
+# 🌟 TAMBAHAN UTAMA UNTUK SISTEM KEAMANAN & LOGIN:
+python-jose[cryptography]    # Untuk membuat, membaca, dan memverifikasi JSON Web Token (JWT)
+passlib[bcrypt]              # Untuk melakukan hashing/enkripsi password akun petugas di database
+
+# 🌟 TAMBAHAN UNTUK INTEGRASI FORM & VIEW TEMPLATE:
+python-multipart             # Wajib ada agar FastAPI bisa membaca input dari Form Login HTML
+jinja2                       # Modul rendering template HTML (Jinja2) bawaan yang dipakai FastAPI

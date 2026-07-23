@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — Keterlambatan Kontrol Pasien{% endblock %}
+
+{% block content %}
+  <script>
+    (function() {
+      const token = localStorage.getItem("user_token") || localStorage.getItem("admin_session");
+      if (!token) {
+        alert("Akses ditolak! Sesi tidak ditemukan. Silakan login terlebih dahulu.");
+        window.location.href = "/login";
+      }
+    })();
+  </script>
+
+  <div class="topbar">
+    <div>
+      <h1>Dashboard</h1>
+      <div class="date">UPTD RSUD DR. MUCHTAR HASBI — SENIN, 07 JULI 2026</div>
+    </div>
+    <div class="user-chip">
+      <div class="avatar" id="ui_avatar_display">P</div>
+      <div>
+        <div class="name" id="ui_admin_display">Petugas</div>
+        <div class="role">Tenaga Medis</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="icon-badge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </div>
+      <div class="label">Total Pasien</div>
+      <div class="value" id="txt-total-pasien">-</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon-badge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18.7 8.3l-5.4 5.4-3-3L4.5 16.5"/></svg>
+      </div>
+      <div class="label">Total Prediksi</div>
+      <div class="value" id="txt-total-prediksi">-</div>
+    </div>
+    <div class="stat-card">
+      <div class="icon-badge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      </div>
+      <div class="label">Prediksi Hari Ini</div>
+      <div class="value" id="txt-prediksi-hari-ini">-</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <h2>Prediksi Terbaru</h2>
+      <p class="desc">Lima hasil klasifikasi risiko keterlambatan kontrol ulang yang terakhir diproses sistem.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Nama Pasien</th>
+            <th>Tanggal</th>
+            <th>Probabilitas</th>
+            <th>Tingkat Risiko</th>
+          </tr>
+        </thead>
+        <tbody id="table-kunjungan-terbaru">
+          <tr>
+            <td colspan="4" style="text-align: center; color: #888;">Memuat data...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h2>Tentang Sistem</h2>
+      <p class="desc">
+        Sistem ini digunakan untuk memprediksi risiko keterlambatan kontrol ulang pasien rawat jalan menggunakan metode Random Forest, berdasarkan data historis usia, jenis kelamin, diagnosa, tekanan darah, dan riwayat kunjungan.
+      </p>
+      <svg class="ekg-strip" viewBox="0 0 400 52" preserveAspectRatio="none">
+        <polyline points="0,26 60,26 75,8 90,44 105,26 180,26 195,12 210,40 225,26 300,26 315,10 330,42 345,26 400,26"
+          fill="none" stroke="#2F8F7E" stroke-width="2"/>
+      </svg>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/api.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    // 1. Tampilkan Nama dan Avatar Admin dari Sesi Login
+    const userName = localStorage.getItem("user_name");
+    const adminNameEl = document.getElementById("ui_admin_display"); 
+    const avatarEl = document.getElementById("ui_avatar_display");
+
+    if (userName) {
+        if (adminNameEl) adminNameEl.textContent = userName;
+        if (avatarEl) avatarEl.textContent = userName.charAt(0).toUpperCase();
+    }
+
+    // 2. Persiapan Token Otentikasi untuk Request API
+    const token = localStorage.getItem("user_token") || localStorage.getItem("admin_session");
+
+    const txtTotalPasien = document.getElementById("txt-total-pasien");
+    const txtTotalPrediksi = document.getElementById("txt-total-prediksi");
+    const txtPrediksiHariIni = document.getElementById("txt-prediksi-hari-ini");
+    const tableKunjunganTerbaru = document.getElementById("table-kunjungan-terbaru");
+
+    // 3. Ambil Data Ringkasan Statistik Utama Dashboard
+    fetch("/api/predict/history", {
+        method: "GET",
+        headers: { "Authorization": `Bearer ${token}` }
+    })
+    .then(res => {
+        if (!res.ok) throw new Error("Gagal mengambil ringkasan data.");
+        return res.json();
+    })
+    .then(data => {
+        // Hitung metrik statistik secara dinamis dari database riwayat
+        const totalPrediksi = data.length;
+        
+        // Dapatkan data pasien unik menggunakan Set berdasarkan nama
+        const pasienUnik = new Set(data.map(item => item.nama_pasien.trim().toLowerCase()));
+        const totalPasien = pasienUnik.size;
+
+        // Hitung prediksi khusus tanggal hari ini
+        const hariIniFormat = new Date().toLocaleDateString('en-CA'); // Format: YYYY-MM-DD
+        const prediksiHariIni = data.filter(item => {
+            if (!item.tanggal_prediksi) return false;
+            return item.tanggal_prediksi.split("T")[0] === hariIniFormat;
+        }).length;
+
+        // Render hasil perhitungan ke komponen UI kartu statistik
+        txtTotalPasien.textContent = totalPasien;
+        txtTotalPrediksi.textContent = totalPrediksi;
+        txtPrediksiHariIni.textContent = prediksiHariIni;
+
+        // 4. Ambil dan Urutkan 5 Data Prediksi Terbaru untuk Komponen Tabel
+        // Mengurutkan berdasarkan id terbesar atau tanggal terbaru
+        const sortedData = data.sort((a, b) => (b.id || 0) - (a.id || 0));
+        const limaTerbaru = sortedData.slice(0, 5);
+
+        if (limaTerbaru.length === 0) {
+            tableKunjunganTerbaru.innerHTML = `
+                <tr>
+                    <td colspan="4" style="text-align: center; color: var(--ink-muted); padding: 15px;">
+                        Belum ada riwayat prediksi data pasien.
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        tableKunjunganTerbaru.innerHTML = "";
+        limaTerbaru.forEach(item => {
+            const tr = document.createElement("tr");
+
+            // Logika Normalisasi Teks Risiko & Kelas Badge CSS
+            let badgeClass = "rendah";
+            let displayRisiko = item.hasil_prediksi || "TEPAT WAKTU";
+            if (displayRisiko.toLowerCase() === "terlambat" || displayRisiko.toLowerCase() === "risiko tinggi") {
+                badgeClass = "tinggi";
+                displayRisiko = "RISIKO TINGGI";
+            } else {
+                badgeClass = "rendah";
+                displayRisiko = "TEPAT WAKTU";
+            }
+
+            // Normalisasi Format Waktu Tampilan
+            let tglFormat = item.tanggal_prediksi || "-";
+            if (tglFormat !== "-") {
+                const dateObj = new Date(tglFormat);
+                if (!isNaN(dateObj)) {
+                    const d = String(dateObj.getDate()).padStart(2, '0');
+                    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+                    const y = dateObj.getFullYear();
+                    tglFormat = `${d}/${m}/${y}`;
+                }
+            }
+
+            const probValue = typeof item.probabilitas === "number" ? item.probabilitas.toFixed(2) : item.probabilitas;
+
+            tr.innerHTML = `
+                <td style="font-family: 'Inter', sans-serif; font-weight: 500;">${item.nama_pasien}</td>
+                <td style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px;">${tglFormat}</td>
+                <td style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px;">${probValue}</td>
+                <td><span class="badge ${badgeClass}">${displayRisiko}</span></td>
+            `;
+            tableKunjunganTerbaru.appendChild(tr);
+        });
+    })
+    .catch(err => {
+        console.error(err);
+        txtTotalPasien.textContent = "Eror";
+        txtTotalPrediksi.textContent = "Eror";
+        txtPrediksiHariIni.textContent = "Eror";
+        tableKunjunganTerbaru.innerHTML = `
+            <tr>
+                <td colspan="4" style="text-align: center; color: var(--amber); padding: 15px;">
+                    Gagal sinkronisasi data dashboard dari server.
+                </td>
+            </tr>`;
+    });
+});
+</script>
+{% endblock %}

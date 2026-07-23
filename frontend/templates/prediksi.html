@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+
+{% block title %}Prediksi — Sistem Prediksi Keterlambatan Kontrol Ulang Pasien{% endblock %}
+
+{% block extra_styles %}
+<link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
+
+<style>
+  /* Penyesuaian Tom Select agar lebarnya pas dan tidak terpotong */
+  .ts-wrapper {
+    width: 100% !important;
+  }
+  
+  .ts-wrapper.single .ts-control {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  
+  /* Membuat dropdown mengikuti lebar kotak input utamanya secara absolut */
+  .ts-wrapper .ts-dropdown {
+    position: absolute !important;
+    top: 100% !important;
+    left: 0 !important;
+    width: 100% !important;
+    font-family: 'Inter', sans-serif;
+    font-size: 13.5px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+    background: #FFFFFF;
+    margin-top: 8px !important;
+    z-index: 999;
+  }
+
+  .ts-dropdown .option {
+    padding: 10px 14px;
+    white-space: normal; /* Agar teks panjang bisa turun ke bawah jika muatannya padat */
+  }
+
+  .ts-dropdown .active {
+    background-color: var(--teal-900) !important;
+    color: #fff !important;
+  }
+  
+  .panel { 
+    background: var(--surface); 
+    border: 1px solid var(--line); 
+    border-radius: var(--radius); 
+    padding: 26px 28px; 
+    max-width: 760px; 
+    margin-bottom: 20px; 
+  }
+  .panel-head { margin-bottom: 20px; }
+  .panel-head h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 15px; font-weight: 700; margin: 0 0 4px; }
+  .panel-head p { font-size: 13px; color: var(--ink-muted); margin: 0; }
+
+  .select-row { display: flex; gap: 12px; margin-bottom: 4px; }
+  
+  .input-shell {
+    flex: 1; display: flex; align-items: center; gap: 10px;
+    border: 1.5px solid var(--line); border-radius: 10px; padding: 11px 13px;
+    background: #FAFBFB; transition: border-color 0.15s ease, background 0.15s ease; 
+    position: relative; /* Wajib relative agar dropdown menempel pas di bawahnya */
+  }
+  .input-shell:focus-within { border-color: var(--teal-accent); background: #FFFFFF; }
+  .input-shell svg { flex-shrink: 0; color: var(--ink-muted); }
+
+  button {
+    font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 600;
+    padding: 11px 22px; border-radius: 10px; cursor: pointer; white-space: nowrap;
+    transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+  button.primary { border: none; background: var(--teal-900); color: #fff; }
+  button.primary:hover { background: var(--teal-800); }
+  button.primary:disabled { background: #C4CFCD; cursor: not-allowed; }
+  button:active { transform: scale(0.99); }
+
+  .patient-preview {
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 24px;
+    background: #FAFBFB;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin-top: 18px;
+  }
+  .patient-preview.show { display: grid; }
+  .pv-item .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 4px; }
+  .pv-item .val { font-family: 'JetBrains Mono', monospace; font-size: 13.5px; font-weight: 500; }
+
+  .predict-actions { margin-top: 20px; }
+
+  .spinner {
+    display: none; align-items: center; gap: 10px;
+    font-size: 13.5px; color: var(--ink-muted); margin-top: 16px;
+  }
+  .spinner.show { display: flex; }
+  .spin-icon {
+    width: 16px; height: 16px; border: 2px solid var(--line);
+    border-top-color: var(--teal-accent); border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 760px) {
+    .select-row { flex-direction: column; }
+    .patient-preview { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+  <div class="topbar">
+    <div>
+      <h1>Prediksi Risiko Keterlambatan</h1>
+      <div class="date">UPTD RSUD DR. MUCHTAR HASBI</div>
+    </div>
+    <div class="user-chip">
+      <div class="avatar">P</div>
+      <div>
+        <div class="name" id="ui_admin_display">Petugas</div>
+        <div class="role">Tenaga Medis</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>Pilih Data Pasien</h2>
+      <p>Pilih pasien yang jadwal kontrolnya ingin diprediksi kemungkinan keterlambatannya.</p>
+    </div>
+
+    <div class="select-row">
+      <div class="input-shell select-shell">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <select id="pasienSelect">
+          <option value="" disabled selected>-- Memuat daftar pasien... --</option>
+        </select>
+      </div>
+      <button class="primary" id="btnTampilkan">Tampilkan Data</button>
+    </div>
+
+    <div class="patient-preview" id="preview">
+      <div class="pv-item"><div class="label">Nama Pasien</div><div class="val" id="ui_nama">-</div></div>
+      <div class="pv-item"><div class="label">Umur</div><div class="val" id="ui_umur">-</div></div>
+      <div class="pv-item"><div class="label">Jenis Kelamin</div><div class="val" id="ui_jk">-</div></div>
+      <div class="pv-item"><div class="label">Alamat / Wilayah</div><div class="val" id="ui_alamat">-</div></div>
+      <div class="pv-item"><div class="label">Diagnosa Kasus</div><div class="val" id="ui_diagnosa">-</div></div>
+      
+      <!-- BARIS BARU DITAMBAHKAN DI SINI -->
+      <div class="pv-item"><div class="label">Jadwal Kontrol Ulang Sebelumnya</div><div class="val" id="ui_tgl_kontrol_sebelumnya">-</div></div>
+      
+      <div class="pv-item"><div class="label">Tanggal Datang</div><div class="val" id="ui_tgl_datang">-</div></div>
+      <div class="pv-item"><div class="label">Tanggal Kontrol Ulang</div><div class="val" id="ui_tgl_kontrol">-</div></div>
+      <div class="pv-item"><div class="label">Selisih Hari Aktual</div><div class="val" id="ui_selisih">-</div></div>
+    </div>
+
+    <div id="riwayatTableWrap" style="margin-top: 20px; display: none;">
+    <h3 style="font-size: 14px; margin-bottom: 10px; font-weight: 700;">Rekam Jejak Kunjungan</h3>
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 20px;">
+        <thead style="background: #f4f4f4;">
+            <tr><th style="padding: 8px; text-align: left;">Tgl Datang</th><th style="padding: 8px; text-align: left;">Diagnosa</th></tr>
+        </thead>
+        <tbody id="riwayatBody"></tbody>
+    </table>
+</div>
+    
+    <div class="predict-actions" id="predictBtnWrap" style="display:none;">
+      <button class="primary" id="btnPredict">Proses Prediksi</button>
+      <div class="spinner" id="spinner">
+        <div class="spin-icon"></div>
+        Menjalankan model Random Forest...
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<!-- Tambahkan JS Tom Select -->
+<script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
+<script src="/static/js/api.js"></script>
+
+<script>
+  checkSession();
+
+  document.addEventListener("DOMContentLoaded", function () {
+    const savedName = localStorage.getItem("user_name");
+    const adminDisplay = document.getElementById("ui_admin_display");
+    if (savedName && adminDisplay) {
+        adminDisplay.textContent = savedName;
+    }
+
+    const pasienSelect = document.getElementById('pasienSelect');
+    const btnTampilkan = document.getElementById('btnTampilkan');
+    const preview = document.getElementById('preview');
+    const predictWrap = document.getElementById('predictBtnWrap');
+    const btnPredict = document.getElementById('btnPredict');
+    const spinner = document.getElementById('spinner');
+
+    const token = localStorage.getItem("user_token") || localStorage.getItem("admin_session");
+    
+    let tomSelectInstance = null;
+
+    // 1. Inisialisasi daftar pasien dan aktifkan Tom Select
+    fetch("/api/patients/list", {
+        method: "GET",
+        headers: { "Authorization": `Bearer ${token}` }
+    })
+    .then(res => res.json())
+    .then(data => {
+        pasienSelect.innerHTML = '<option value="" disabled selected>-- Ketik NIK atau Nama Pasien --</option>';
+        data.forEach(p => {
+          let option = document.createElement('option');
+          option.value = p.id;
+          option.textContent = p.label; 
+          pasienSelect.appendChild(option);
+        });
+
+        // Aktifkan fitur ketik/search menggunakan Tom Select
+        tomSelectInstance = new TomSelect("#pasienSelect", {
+            create: false,
+            sortField: {
+                field: "text",
+                direction: "asc"
+            },
+            placeholder: "-- Ketik NIK atau Nama Pasien --"
+        });
+    })
+    .catch(err => console.error(err));
+
+    // 2. Aksi tombol "Tampilkan Data"
+    btnTampilkan.addEventListener('click', async function () {
+        const selectedId = pasienSelect.value;
+        if (!selectedId) {
+            alert("Silakan pilih pasien terlebih dahulu!");
+            return;
+        }
+
+        btnTampilkan.disabled = true;
+        btnTampilkan.textContent = "Memuat...";
+
+        try {
+            const response = await fetch(`/api/pasien-detail/${selectedId}`, {
+                headers: { "Authorization": `Bearer ${token}` }
+            });
+            const result = await response.json();
+
+            if (result.status === "success") {
+                const p = result.data;
+                
+                document.getElementById("ui_nama").textContent = p.nama_pasien;
+                document.getElementById("ui_umur").textContent = `${p.umur} Tahun`;
+                document.getElementById("ui_jk").textContent = p.jk === 'L' ? 'Laki-laki' : 'Perempuan';
+                document.getElementById("ui_alamat").textContent = p.alamat.toUpperCase();
+                document.getElementById("ui_diagnosa").textContent = p.diagnosa;
+                document.getElementById("ui_tgl_kontrol_sebelumnya").textContent = p.tgl_kontrol_sebelumnya || "-";
+                document.getElementById("ui_tgl_datang").textContent = p.tgl_datang;
+                document.getElementById("ui_tgl_kontrol").textContent = p.tgl_kontrol;
+                document.getElementById("ui_selisih").textContent = p.selisih !== "-" ? `${p.selisih} Hari` : "-";
+                
+                const riwayatBody = document.getElementById("riwayatBody");
+                const riwayatWrap = document.getElementById("riwayatTableWrap");
+                riwayatBody.innerHTML = "";
+
+                if (p.riwayat_kunjungan && p.riwayat_kunjungan.length > 0) {
+                    riwayatWrap.style.display = "block";
+                    p.riwayat_kunjungan.forEach(r => {
+                        riwayatBody.innerHTML += `<tr>
+                            <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.tgl_datang}</td>
+                            <td style="padding: 8px; border-bottom: 1px solid #eee;">${r.diagnosa}</td>
+                        </tr>`;
+                    });
+                } else {
+                    riwayatWrap.style.display = "none";
+                }
+
+                preview.classList.add('show');
+                predictWrap.style.display = 'block';
+                
+                window.activePatientData = p; 
+            }
+        } catch (err) {
+            alert("Gagal memuat detail pasien: " + err.message);
+        } finally {
+            btnTampilkan.disabled = false;
+            btnTampilkan.textContent = "Tampilkan Data";
+        }
+    });
+
+    // 3. Aksi Eksekusi Komputasi AI "Proses Prediksi"
+    btnPredict.addEventListener('click', function () {
+      const p = window.activePatientData; 
+
+      if (!p) {
+          alert("Data pasien tidak ditemukan. Silakan klik Tampilkan Data kembali.");
+          return;
+      }
+
+      spinner.classList.add('show');
+      btnPredict.disabled = true;
+
+      const payload = {
+        patient_id: p.patient_id,
+        nama_pasien: p.nama_pasien,
+        umur: p.umur,
+        jk: p.jk,
+        alamat: p.alamat,
+        diagnosa: p.diagnosa,
+        track_record_kontrol: p.track_record_kontrol,
+        total_kunjungan: p.total_kunjungan,
+        // PERBAIKAN: Mengambil tanggal kedatangan asli dari data pasien (p.tgl_datang), bukan tanggal hari ini
+        tgl_rencana_datang: p.tgl_datang 
+      };
+
+      fetch("/api/predict", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      })
+      .then(res => {
+        if (!res.ok) throw new Error("Proses komputasi model AI gagal");
+        return res.json();
+      })
+      .then(resData => {
+        if (resData.status === "success") {
+          window.location.href = `/hasil-prediksi?id=${resData.data.history_id}`;
+        } else {
+          alert("Terjadi kegagalan pemrosesan model.");
+          resetButtonState();
+        }
+      })
+      .catch(err => {
+        alert("Error: " + err.message);
+        resetButtonState();
+      });
+    });
+
+    function resetButtonState() {
+      spinner.classList.remove('show');
+      btnPredict.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

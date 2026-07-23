@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login — Sistem Prediksi Keterlambatan Kontrol Ulang Pasien</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --teal-900:#16403D;
+    --teal-800:#1E524E;
+    --teal-accent:#2F8F7E;
+    --amber:#C7622A;
+    --paper:#F5F7F6;
+    --surface:#FFFFFF;
+    --ink:#1C2A29;
+    --ink-muted:#6B7B79;
+    --line:#DCE3E1;
+    --radius:14px;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:'Inter',sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding:24px;
+    position:relative;
+    overflow-x:hidden;
+  }
+
+  /* garis EKG watermark di latar */
+  .ekg-watermark{
+    position:absolute;
+    top:0; left:0; right:0;
+    width:100%;
+    height:120px;
+    opacity:0.35;
+    pointer-events:none;
+  }
+
+  .wrap{
+    width:100%;
+    max-width:960px;
+    display:grid;
+    grid-template-columns:1.1fr 1fr;
+    background:var(--surface);
+    border-radius:var(--radius);
+    overflow:hidden;
+    box-shadow:0 20px 60px -20px rgba(22,64,61,0.25);
+    border:1px solid var(--line);
+    position:relative;
+    z-index:1;
+  }
+
+  .side{
+    background:linear-gradient(165deg, var(--teal-900) 0%, var(--teal-800) 100%);
+    color:#EAF2F0;
+    padding:56px 44px;
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+    position:relative;
+  }
+
+  .side .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:#8FC5BA;
+    margin-bottom:14px;
+  }
+
+  .side h1{
+    font-family:'Plus Jakarta Sans', sans-serif;
+    font-size:30px;
+    font-weight:700;
+    line-height:1.25;
+    margin:0 0 16px;
+  }
+
+  .side p{
+    font-size:14px;
+    line-height:1.6;
+    color:#BFDAD4;
+    max-width:32ch;
+    margin:0;
+  }
+
+  .ekg-line{
+    width:100%;
+    height:48px;
+    margin-top:32px;
+    opacity:0.55;
+  }
+
+  .side .foot{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:#7FB3A7;
+    letter-spacing:0.02em;
+  }
+
+  .form-panel{
+    padding:56px 48px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+  }
+
+  .form-panel .kicker{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--ink-muted);
+    margin-bottom:8px;
+  }
+
+  .form-panel h2{
+    font-family:'Plus Jakarta Sans', sans-serif;
+    font-size:24px;
+    font-weight:700;
+    margin:0 0 6px;
+    color:var(--ink);
+  }
+
+  .form-panel .sub{
+    font-size:14px;
+    color:var(--ink-muted);
+    margin:0 0 32px;
+  }
+
+  label{
+    display:block;
+    font-size:13px;
+    font-weight:600;
+    margin-bottom:7px;
+    color:var(--ink);
+  }
+
+  .field{
+    margin-bottom:20px;
+  }
+
+  .input-shell{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:12px 14px;
+    background:#FAFBFB;
+    transition:border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .input-shell:focus-within{
+    border-color:var(--teal-accent);
+    background:#FFFFFF;
+  }
+
+  .input-shell svg{
+    flex-shrink:0;
+    color:var(--ink-muted);
+  }
+
+  .input-shell input{
+    border:none;
+    outline:none;
+    background:transparent;
+    font-family:'Inter',sans-serif;
+    font-size:14px;
+    width:100%;
+    color:var(--ink);
+  }
+
+  .input-shell input:focus{
+    outline:none;
+  }
+
+  button.submit{
+    width:100%;
+    padding:13px 16px;
+    border:none;
+    border-radius:10px;
+    background:var(--teal-900);
+    color:#fff;
+    font-family:'Inter',sans-serif;
+    font-size:14.5px;
+    font-weight:600;
+    cursor:pointer;
+    transition:background 0.15s ease, transform 0.1s ease;
+    margin-top:6px;
+  }
+
+  button.submit:hover{
+    background:var(--teal-800);
+  }
+
+  button.submit:active{
+    transform:scale(0.99);
+  }
+
+  button.submit:focus-visible,
+  .input-shell input:focus-visible{
+    outline:2px solid var(--teal-accent);
+    outline-offset:2px;
+  }
+
+  .error-msg{
+    display:none;
+    font-size:12.5px;
+    color:var(--amber);
+    background:#FBEDE6;
+    border:1px solid #F0CDB8;
+    padding:9px 12px;
+    border-radius:8px;
+    margin-bottom:18px;
+  }
+
+  .error-msg.show{
+    display:block;
+  }
+
+  .footnote{
+    margin-top:28px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    color:var(--ink-muted);
+    text-align:center;
+  }
+
+  @media (max-width:760px){
+    .wrap{
+      grid-template-columns:1fr;
+    }
+    .side{
+      padding:40px 32px;
+    }
+    .form-panel{
+      padding:40px 32px;
+    }
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    *{transition:none !important;}
+  }
+</style>
+</head>
+<body>
+
+<svg class="ekg-watermark" viewBox="0 0 1200 120" preserveAspectRatio="none">
+  <polyline points="0,60 180,60 210,20 240,100 270,60 900,60 930,30 960,90 990,60 1200,60"
+    fill="none" stroke="#16403D" stroke-width="2"/>
+</svg>
+
+<div class="wrap">
+
+  <div class="side">
+    <div>
+      <div class="eyebrow">Sistem Informasi Klinis</div>
+      <h1>Prediksi Keterlambatan Kontrol Ulang Pasien</h1>
+      <p>UPTD RSUD dr. Muchtar Hasbi — memantau kepatuhan jadwal kontrol rawat jalan menggunakan model Random Forest.</p>
+
+      <svg class="ekg-line" viewBox="0 0 400 48" preserveAspectRatio="none">
+        <polyline points="0,24 60,24 75,6 90,42 105,24 260,24 275,10 290,38 305,24 400,24"
+          fill="none" stroke="#8FC5BA" stroke-width="2"/>
+      </svg>
+    </div>
+    <div class="foot">JURUSAN TEKNOLOGI INFORMASI DAN KOMPUTER</div>
+  </div>
+
+  <div class="form-panel">
+    <div class="kicker">Masuk</div>
+    <h2>Selamat datang kembali</h2>
+    <p class="sub">Masukkan username dan password untuk mengakses sistem.</p>
+
+    <div class="error-msg" id="errorMsg">Username atau password salah. Silakan coba lagi.</div>
+
+    <form id="loginForm">
+      <div class="field">
+        <label for="username">Username</label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <input type="text" id="username" name="username" placeholder="Masukkan username" autocomplete="username" required>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="input-shell">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <input type="password" id="password" name="password" placeholder="Masukkan password" autocomplete="current-password" required>
+        </div>
+      </div>
+
+      <button type="submit" class="submit">Masuk</button>
+    </form>
+
+    <div class="footnote">© 2026 Sistem Prediksi Keterlambatan Kontrol Ulang Pasien</div>
+  </div>
+
+</div>
+
+<script src="/static/js/api.js"></script>
+  
+<script>
+    const form = document.getElementById('loginForm');
+    const errorMsg = document.getElementById('errorMsg');
+    const submitBtn = form.querySelector('button.submit');
+
+    form.addEventListener('submit', async function(e) {
+      e.preventDefault(); 
+      
+      const usernameInput = document.getElementById('username').value.trim();
+      const passwordInput = document.getElementById('password').value.trim();
+      errorMsg.classList.remove('show');
+
+      submitBtn.disabled = true;             
+      const textAwal = submitBtn.innerText;  
+      submitBtn.innerText = 'Memverifikasi...'; 
+
+      const result = await loginAdmin(usernameInput, passwordInput);
+
+      if (result.success) {
+          // Sukses! Langsung lempar ke dashboard karena token sudah aman disimpan oleh api.js
+          window.location.href = '/dashboard';
+      } else {
+          errorMsg.innerText = result.error || "Username atau password salah.";
+          errorMsg.classList.add('show');
+          
+          submitBtn.disabled = false;
+          submitBtn.innerText = textAwal;
+      }
+    });
+</script>
+
+</body>
+</html>
