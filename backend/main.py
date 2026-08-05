@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Depends, HTTPException, status, Request
+from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer  # Tambahan: Import skema OAuth2
 from sqlalchemy.orm import Session
@@ -15,6 +16,11 @@ import auth
 from database import engine, get_db
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from sklearn.metrics import classification_report, confusion_matrix
+import matplotlib
+matplotlib.use('Agg')  # Mencegah error GUI backend pada server headless
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 # Inisialisasi Tabel Database SQLite
 models.Base.metadata.create_all(bind=engine)
@@ -554,3 +560,95 @@ def get_dashboard_data(db: Session = Depends(get_db), current_user: str = Depend
         "risiko_tinggi": risiko_tinggi,
         "risiko_rendah": risiko_rendah
     }
+
+@app.get("/evaluasi-model", response_class=HTMLResponse)
+def evaluasi_model_page(request: Request):
+    global rf_model, preprocessor
+    
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    
+    # Path Data Testing & Training
+    X_test_path = os.path.join(BASE_DIR, "models", "X_test.joblib")
+    y_test_path = os.path.join(BASE_DIR, "models", "y_test.joblib")
+    X_train_path = os.path.join(BASE_DIR, "models", "X_train.joblib")
+    y_train_path = os.path.join(BASE_DIR, "models", "y_train.joblib")
+    
+    if rf_model is None or preprocessor is None:
+        raise HTTPException(status_code=500, detail="Model Random Forest atau preprocessor belum dimuat di server.")
+        
+    try:
+        X_test = joblib.load(X_test_path)
+        y_test = joblib.load(y_test_path)
+        X_train = joblib.load(X_train_path)
+        y_train = joblib.load(y_train_path)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File data latih atau data uji (.joblib) tidak lengkap di folder models.")
+
+    # --- 1. EVALUASI DATA TESTING ---
+    y_pred_test = rf_model.predict(X_test)
+    test_accuracy = round(rf_model.score(X_test, y_test) * 100, 2)
+    test_report = classification_report(y_test, y_pred_test, output_dict=True)
+    test_macro_f1 = round(test_report['macro avg']['f1-score'], 2)
+    total_test_samples = len(y_test)
+    
+    # Confusion Matrix Testing
+    cm_test = confusion_matrix(y_test, y_pred_test)
+    plt.figure(figsize=(5, 4))
+    sns.heatmap(cm_test, annot=True, fmt='d', cmap='Blues', 
+                xticklabels=['Tepat Waktu', 'Terlambat'], 
+                yticklabels=['Tepat Waktu', 'Terlambat'])
+    plt.title('CM - Data Testing (Pengujian)')
+    plt.ylabel('Aktual')
+    plt.xlabel('Prediksi')
+    plt.tight_layout()
+    
+    frontend_dir = os.path.dirname(BASE_DIR) if os.path.basename(BASE_DIR) == "backend" else BASE_DIR
+    static_img_dir = os.path.join(frontend_dir, "frontend", "static", "img")
+    os.makedirs(static_img_dir, exist_ok=True)
+    
+    cm_test_path = os.path.join(static_img_dir, "confusion_matrix_test.png")
+    plt.savefig(cm_test_path, bbox_inches='tight')
+    plt.close()
+
+    # --- 2. EVALUASI DATA TRAINING ---
+    y_pred_train = rf_model.predict(X_train)
+    train_accuracy = round(rf_model.score(X_train, y_train) * 100, 2)
+    train_report = classification_report(y_train, y_pred_train, output_dict=True)
+    train_macro_f1 = round(train_report['macro avg']['f1-score'], 2)
+    total_train_samples = len(y_train)
+    
+    # Confusion Matrix Training
+    cm_train = confusion_matrix(y_train, y_pred_train)
+    plt.figure(figsize=(5, 4))
+    sns.heatmap(cm_train, annot=True, fmt='d', cmap='Greens', 
+                xticklabels=['Tepat Waktu', 'Terlambat'], 
+                yticklabels=['Tepat Waktu', 'Terlambat'])
+    plt.title('CM - Data Training (Pelatihan)')
+    plt.ylabel('Aktual')
+    plt.xlabel('Prediksi')
+    plt.tight_layout()
+    
+    cm_train_path = os.path.join(static_img_dir, "confusion_matrix_train.png")
+    plt.savefig(cm_train_path, bbox_inches='tight')
+    plt.close()
+    
+    # --- KIRIM KE TEMPLATE HTML ---
+    return templates.TemplateResponse(
+        request, 
+        "evaluasi.html", 
+        {
+            # Data Testing
+            "accuracy": test_accuracy,
+            "macro_f1": test_macro_f1,
+            "total_samples": total_test_samples,
+            "cm_image_url": "/static/img/confusion_matrix_test.png",
+            "test_report": test_report,  # <-- Variabel ini wajib ada agar tidak UndefinedError
+            
+            # Data Training
+            "train_accuracy": train_accuracy,
+            "train_macro_f1": train_macro_f1,
+            "total_train_samples": total_train_samples,
+            "cm_train_image_url": "/static/img/confusion_matrix_train.png",
+            "train_report": train_report
+        }
+    )
