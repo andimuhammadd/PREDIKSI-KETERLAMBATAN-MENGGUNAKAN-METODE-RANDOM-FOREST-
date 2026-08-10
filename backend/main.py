@@ -512,12 +512,51 @@ def get_prediction_detail(history_id: int, db: Session = Depends(get_db), curren
     if not history:
         raise HTTPException(status_code=404, detail="Riwayat prediksi tidak ditemukan")
         
-    record = db.query(models.MedicalRecord).filter(models.MedicalRecord.patient_id == history.patient_id).order_by(models.MedicalRecord.id.desc()).first()
+    # Ambil seluruh rekam medis pasien, urutkan dari yang terlama ke terbaru
+    records = db.query(models.MedicalRecord).filter(
+        models.MedicalRecord.patient_id == history.patient_id
+    ).order_by(models.MedicalRecord.id.asc()).all()
     
-    selisih_hari = f"{record.selisih_hari} Hari" if (record and record.selisih_hari is not None) else "-"
-    tgl_kontrol = record.tgl_kontrol_ulang if record else "-"
-    tgl_kedatangan = record.tgl_datang if record else "-"
-    riwayat_terlambat = record.status_kontrol if record else "-"
+    # Cari record yang tanggal kedatangannya cocok atau paling mendekati tanggal pada history
+    matched_index = -1
+    for i, r in enumerate(records):
+        if r.tgl_datang == history.tgl_datang:
+            matched_index = i
+            break
+            
+    # Jika ketemu, ambil record tersebut sebagai latest, dan record sebelumnya sebagai previous
+    if matched_index != -1:
+        latest_record = records[matched_index]
+        previous_record = records[matched_index - 1] if matched_index > 0 else None
+    else:
+        # Fallback jika tidak persis sama
+        latest_record = records[-1] if len(records) > 0 else None
+        previous_record = records[-2] if len(records) > 1 else None
+    
+    tgl_kontrol_lalu_val = previous_record.tgl_kontrol_ulang if previous_record else "-"
+    tgl_kontrol = latest_record.tgl_kontrol_ulang if latest_record else "-"
+    tgl_kedatangan = history.tgl_datang if history.tgl_datang else (latest_record.tgl_datang if latest_record else "-")
+    riwayat_terlambat = latest_record.status_kontrol if latest_record else "-"
+    
+    # Hitung selisih hari secara dinamis menggunakan format 4 digit tahun (%d/%m/%Y)
+    selisih_hari_val = "-"
+    if previous_record and previous_record.tgl_kontrol_ulang:
+        try:
+            # Gunakan format 4 digit tahun sesuai database (misal: 14/06/2023)
+            fmt = "%d/%m/%Y"
+            
+            tgl_datang_dt = datetime.strptime(tgl_kedatangan.strip(), fmt)
+            tgl_kontrol_lalu_dt = datetime.strptime(previous_record.tgl_kontrol_ulang.strip(), fmt)
+            
+            # Hitung selisih: Tanggal Kedatangan dikurangi Jadwal Kontrol Sebelumnya
+            delta = tgl_datang_dt - tgl_kontrol_lalu_dt
+            selisih_hari_val = f"{delta.days} Hari"
+        except Exception:
+            selisih_hari_val = f"{history.selisih_hari} Hari" if history.selisih_hari is not None else "-"
+    elif history.selisih_hari is not None:
+        selisih_hari_val = f"{history.selisih_hari} Hari"
+
+    selisih_hari = selisih_hari_val
     
     if history.hasil_prediksi.lower() in ["terlambat", "risiko tinggi"]:
         rekomendasi = "Pasien memiliki risiko keterlambatan kontrol yang tinggi. Disarankan untuk dikirimkan pesan pengingat jadwal kontrol (H-2) serta pemantauan lebih intensif."
@@ -536,6 +575,7 @@ def get_prediction_detail(history_id: int, db: Session = Depends(get_db), curren
             "jk": "Laki-laki" if history.jk.lower() == 'l' else "Perempuan",
             "diagnosa": history.diagnosa,
             "alamat": history.alamat.upper() if history.alamat else "-",
+            "tgl_kontrol_lalu": tgl_kontrol_lalu_val,
             "tgl_kontrol": tgl_kontrol,
             "tgl_kedatangan": tgl_kedatangan,
             "selisih_hari": selisih_hari,

@@ -1,88 +1,112 @@
 import pandas as pd
 from datetime import datetime
-from database import SessionLocal, engine  # Sesuaikan path import dengan struktur projectmu
+from database import SessionLocal, engine
 import models
 
 def import_data():
-    # 1. Inisialisasi Session Database
     db = SessionLocal()
-    print("=== MEMULAI PROSES MIGRATION & IMPORT DATA MASTER ===")
+    print("=== MEMULAI PROSES MIGRATION & IMPORT DATA EXCEL KE SQLITE ===")
 
     try:
-        # 2. Baca file CSV hasil cleaning dari Colab
-        csv_file = 'data_pasien_final_bersih.csv'
-        df = pd.read_csv(csv_file)
+        # 1. Baca file Excel (pastikan 'data_pasien.xlsx' berada di folder backend yang sama)
+        excel_file = 'data_pasien.xlsx'
+        df = pd.read_excel(excel_file)
         
-        # Urutkan berdasarkan nama dan tanggal datang secara kronologis (dari paling lama ke terbaru)
-        df = df.sort_values(by=['nama_pasien', 'tgl_datang']).reset_index(drop=True)
+        # Bersihkan nama kolom dari spasi tersembunyi jika ada
+        df.columns = df.columns.str.strip()
 
-        # 3. Pengelompokan Data untuk Tabel Induk 'patients'
-        # Kita ambil kondisi akumulatif terakhir (baris paling baru) dari setiap pasien
+        # Konversi kolom tanggal Excel ke format datetime untuk diurutkan
+        df['tgl_datang_dt'] = pd.to_datetime(df['tgl_datang'], format='%d/%m/%Y', errors='coerce')
+        df['tgl_kontrol_dt'] = pd.to_datetime(df['tgl_kontrol_ulang'], format='%d/%m/%Y', errors='coerce')
+
+        # Urutkan secara kronologis berdasarkan nama pasien dan tanggal datang
+        df = df.sort_values(by=['nama_pasien', 'tgl_datang_dt']).reset_index(drop=True)
+
+        # 2. Kelompokkan data untuk tabel induk 'patients' (ambil baris terakhir per pasien)
         pasien_unique = df.groupby('nama_pasien').last().reset_index()
         
         print(f"Mengimport {len(pasien_unique)} data induk pasien ke tabel 'patients'...")
-        
-        pasien_mapping = {} # Untuk menyimpan hubungan antara nama_pasien dan id dari SQLite
+        pasien_mapping = {} 
         
         for index, row in pasien_unique.iterrows():
-            # Generate NIK dummy 16 digit berbasis indeks agar unik
             nik_dummy = f"110101{1000000000 + index}"
-            
-            # Hitung total kunjungan riwayat asli pasien tersebut dari dataset
             total_kun = int(df[df['nama_pasien'] == row['nama_pasien']].shape[0])
             
-            # Buat objek model Patient baru
             new_patient = models.Patient(
                 nik=nik_dummy,
-                nama_pasien=row['nama_pasien'].title(), # Format huruf kapital di awal kata
+                nama_pasien=str(row['nama_pasien']).title(),
                 umur=int(row['umur']),
-                jk=row['jk'].upper(),
-                alamat=row['alamat'].title() if pd.notna(row['alamat']) else "Aceh",
-                track_record_kontrol=float(row['track_record_kontrol']),
+                jk=str(row['jk']).upper(),
+                alamat=str(row['alamat']).title() if pd.notna(row['alamat']) else "Aceh",
+                track_record_kontrol=1.0, # Nilai default awal
                 total_kunjungan=total_kun
             )
             db.add(new_patient)
-            db.flush()  # Mengambil ID auto-increment yang baru digenerate oleh SQLite
+            db.flush() # Mengambil ID auto-increment dari SQLite
             
-            # Simpan ID pasien ke dictionary mapping
-            pasien_mapping[row['nama_pasien'].lower()] = new_patient.id
+            pasien_mapping[str(row['nama_pasien']).strip().lower()] = new_patient.id
 
         print("[SUKSES] Tabel 'patients' berhasil terisi.")
 
-        # 4. Import Seluruh Riwayat Transaksional ke Tabel 'medical_records'
+        # 3. Import Seluruh Riwayat ke Tabel 'medical_records' dengan Perhitungan Kronologis
         print(f"\nMengimport {len(df)} baris riwayat kunjungan ke tabel 'medical_records'...")
         
-        for index, row in df.iterrows():
-            patient_id = pasien_mapping.get(row['nama_pasien'].lower())
+        # Kelompokkan baris berdasarkan pasien agar bisa melacak kunjungan sebelumnya
+        for patient_name, group in df.groupby('nama_pasien'):
+            patient_id = pasien_mapping.get(str(patient_name).strip().lower())
+            if not patient_id:
+                continue
+                
+            prev_kontrol_dt = None
             
-            if patient_id:
-                # Konversi format tanggal dari CSV (YYYY-MM-DD) ke format string UI kamu (dd/mm/yyyy)
-                tgl_datang_dt = datetime.strptime(row['tgl_datang'], "%Y-%m-%d")
-                tgl_kontrol_dt = datetime.strptime(row['tgl_kontrol_ulang'], "%Y-%m-%d")
+            for index, row in group.iterrows():
+                tgl_datang_dt = row['tgl_datang_dt']
+                tgl_kontrol_dt = row['tgl_kontrol_dt']
                 
-                tgl_datang_str = tgl_datang_dt.strftime("%d/%m/%Y")
-                tgl_kontrol_str = tgl_kontrol_dt.strftime("%d/%m/%Y")
+                # Pastikan format string tanggal aman disimpan ke SQLite (bukan objek Timestamp Pandas)
+                if pd.notna(tgl_datang_dt):
+                    tgl_datang_str = tgl_datang_dt.strftime("%d/%m/%Y")
+                else:
+                    tgl_datang_str = str(row['tgl_datang'])
+                    
+                if pd.notna(tgl_kontrol_dt):
+                    tgl_kontrol_str = tgl_kontrol_dt.strftime("%d/%m/%Y")
+                else:
+                    tgl_kontrol_str = str(row['tgl_kontrol_ulang'])
                 
-                status_txt = "Terlambat" if row['label'] == 1 else "Tepat Waktu"
+                # Hitung selisih hari: Tanggal Datang Sekarang dikurangi Jadwal Kontrol Sebelumnya
+                if prev_kontrol_dt is not None and pd.notna(tgl_datang_dt):
+                    delta = tgl_datang_dt - prev_kontrol_dt
+                    selisih = delta.days
+                else:
+                    # Kunjungan pertama pasien
+                    selisih = 0
+                
+                # Tentukan status kontrol: Terlambat jika selisih lebih dari 3 hari
+                if selisih > 3:
+                    status_k = "Terlambat"
+                else:
+                    status_k = "Tepat Waktu"
                 
                 new_record = models.MedicalRecord(
                     patient_id=patient_id,
-                    diagnosa=row['diagnosa'].upper(),
+                    diagnosa=str(row['diagnosa']).upper(),
                     tgl_datang=tgl_datang_str,
                     tgl_kontrol_ulang=tgl_kontrol_str,
-                    selisih_hari=int(row['selisih_hari']),
-                    status_kontrol=status_txt
+                    selisih_hari=int(selisih),
+                    status_kontrol=status_k
                 )
                 db.add(new_record)
+                
+                # Simpan tanggal kontrol ini untuk dipakai sebagai acuan kunjungan berikutnya
+                prev_kontrol_dt = tgl_kontrol_dt
 
-        # Commit seluruh transaksi data jika tidak ada error
         db.commit()
-        print("[SUKSES] Tabel 'medical_records' berhasil terisi dengan riwayat sinkron.")
-        print("\n=== DATA MASTER BERHASIL DIMIGRASI 100% CORRECTION ===")
+        print("[SUKSES] Seluruh data Excel berhasil dimigrasi ke SQLite dengan perhitungan selisih dan aturan > 3 hari!")
 
     except Exception as e:
         db.rollback()
-        print(f"\n[ERROR] Proses import gagal, database di-rollback. Detail: {e}")
+        print(f"\n[ERROR] Gagal import data: {e}")
     finally:
         db.close()
 

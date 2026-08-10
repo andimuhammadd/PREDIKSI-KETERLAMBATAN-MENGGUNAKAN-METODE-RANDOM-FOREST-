@@ -258,6 +258,8 @@
           document.getElementById("detail_jk").textContent = d.jk === 'L' ? 'Laki-laki' : (d.jk === 'P' ? 'Perempuan' : (d.jk || "-"));
           document.getElementById("detail_diagnosa").textContent = d.diagnosa || "-";
 
+          // Menambahkan mapping untuk Jadwal Kontrol Sebelumnya
+          document.getElementById("detail_kontrol_lalu").textContent = d.tgl_kontrol_lalu || "-";
           document.getElementById("detail_tgl_kontrol").textContent = d.tgl_kontrol || "-";
           document.getElementById("detail_tgl_datang").textContent = d.tgl_datang || d.tgl_kedatangan || "-";
           
